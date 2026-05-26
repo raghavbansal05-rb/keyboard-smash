@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Toddler Keyboard Magic ✨</title>
+  <meta name="description" content="A magical, colorful, and completely safe interactive sensory keyboard playground for toddlers.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Full-screen animation physics canvas -->
+  <canvas id="playground-canvas"></canvas>
+
+  <!-- Interactive popup overlays (giant emojis & text) -->
+  <div id="chaos-layer"></div>
+
+  <!-- State 1: Idle Attractor Mode overlay (Bounces and breathes) -->
+  <div id="idle-overlay">
+    <div class="attractor-card" id="attractor-trigger">
+      <h1 class="attractor-title">Keyboard Magic ✨</h1>
+      <p class="attractor-cta">🎈 Tap Any Key to Play! 🎈</p>
+    </div>
+  </div>
+
+  <!-- Logic scripts -->
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
