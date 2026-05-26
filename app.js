@@ -65,7 +65,18 @@ const state = {
   shiftSizeBoost: false,
   continuousSpacebar: false,
   vacuuming: false,
-  vacuumCenter: { x: 0, y: 0 }
+  vacuumCenter: { x: 0, y: 0 },
+  
+  // Delight features state extensions
+  totalPresses: 0,
+  slowMoFactor: 1.0,
+  cameraZoom: 1.0,
+  cameraShakeIntensity: 0,
+  lastTapTime: 0,
+  tapIntervals: [],
+  lastKeyTapped: null,
+  keyRepeatCount: 0,
+  alternatingArrowState: 0
 };
 
 // Strict Entity caps for lag-free performance
@@ -77,6 +88,8 @@ let balls = [];
 let particles = [];
 let ripples = [];
 let avatar = null;
+let companion = null;
+let giantEvent = null;
 
 const canvas = document.getElementById("playground-canvas");
 const ctx = canvas.getContext("2d");
@@ -118,6 +131,328 @@ function addParticle(p) {
 function getRandomColor() {
   const pal = PALETTES[state.currentTheme];
   return pal[Math.floor(Math.random() * pal.length)];
+}
+
+// ==========================================
+// DELIGHT-BASED ENHANCED ENGINE FEATURES
+// ==========================================
+
+class TinyCompanion {
+  constructor() {
+    this.x = window.innerWidth - 120;
+    this.y = window.innerHeight - 120;
+    this.targetX = this.x;
+    this.targetY = this.y;
+    this.mood = 'sleep';
+    this.size = 75; // Singular, oversized emoji for cute presence
+    this.angle = 0;
+    this.pulse = 1.0;
+    this.emoji = "😴";
+    this.zSleepParticles = [];
+  }
+
+  update() {
+    this.targetX = window.innerWidth - 120;
+    this.targetY = window.innerHeight - 120;
+    this.x += (this.targetX - this.x) * 0.1;
+    this.y += (this.targetY - this.y) * 0.1;
+
+    if (state.isIdle) {
+      this.mood = 'sleep';
+      this.emoji = "😴";
+      this.pulse = 1.0 + Math.sin(Date.now() / 1000) * 0.05;
+      this.angle = Math.sin(Date.now() / 2000) * 0.05;
+
+      if (Math.random() < 0.015) {
+        this.zSleepParticles.push({
+          x: this.x + 10,
+          y: this.y - 20,
+          size: 12 + Math.random() * 8,
+          opacity: 1.0,
+          vx: 0.2 + Math.random() * 0.5,
+          vy: -0.5 - Math.random() * 0.8
+        });
+      }
+    } else {
+      this.zSleepParticles = [];
+      const timeSinceLast = Date.now() - state.lastTapTime;
+      
+      if (timeSinceLast > 5000) {
+        this.mood = 'happy';
+        this.emoji = "😊";
+        this.angle = Math.sin(Date.now() / 400) * 0.1;
+        this.pulse = 1.0;
+      } else if (state.cameraShakeIntensity > 0 || state.slowMoFactor < 1.0) {
+        this.mood = 'gasping';
+        this.emoji = "😱"; // Shocked / Gasping in WOW moments!
+        this.pulse = 1.35 + Math.sin(Date.now() / 80) * 0.15;
+        this.angle = (Math.random() - 0.5) * 0.3;
+      } else if (timeSinceLast < 250) {
+        this.mood = 'excited';
+        this.emoji = "🤩"; // Star-eyed excited on rapid smash!
+        this.pulse = 1.25 + Math.sin(Date.now() / 80) * 0.15;
+        this.angle = (Math.random() - 0.5) * 0.25;
+      } else if (timeSinceLast < 600) {
+        this.mood = 'dancing';
+        this.emoji = "💃"; // Dancing on medium rhythm
+        this.pulse = 1.1 + Math.sin(Date.now() / 150) * 0.1;
+        this.angle = Math.sin(Date.now() / 80) * 0.25;
+        this.y += Math.sin(Date.now() / 100) * 4;
+      } else {
+        this.mood = 'happy';
+        this.emoji = "😊";
+        this.angle = Math.sin(Date.now() / 300) * 0.15;
+        this.pulse = 1.0 + Math.sin(Date.now() / 200) * 0.05;
+      }
+    }
+
+    this.zSleepParticles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.opacity -= 0.01;
+    });
+    this.zSleepParticles = this.zSleepParticles.filter(p => p.opacity > 0);
+  }
+
+  draw() {
+    this.zSleepParticles.forEach(p => {
+      ctx.save();
+      ctx.globalAlpha = p.opacity;
+      ctx.fillStyle = "#a5f3fc";
+      ctx.font = `${p.size}px ${EMOJI_FONT}`;
+      ctx.fillText("💤", p.x, p.y);
+      ctx.restore();
+    });
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+    ctx.scale(this.pulse, this.pulse);
+
+    ctx.font = `${this.size}px ${EMOJI_FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(this.emoji, 0, 0);
+    ctx.restore();
+  }
+
+  triggerTapReaction() {
+    this.pulse = 1.5;
+    this.angle = (Math.random() - 0.5) * 0.6;
+    if (window.Sound) {
+      if (this.mood === 'sleep') {
+        window.Sound.playCompanionSleep();
+      } else {
+        window.Sound.playCompanionHappy();
+      }
+    }
+  }
+}
+
+companion = new TinyCompanion();
+
+class GiantRainbowWhale {
+  constructor() {
+    this.x = -350;
+    this.y = window.innerHeight * 0.35;
+    this.scale = 6.0; // Massive scale (6x size) for radical cinematic impact!
+    this.vx = 22; // High velocity to swim across in 1.8 seconds!
+    this.vy = 0;
+    this.emoji = "🐋";
+    this.opacity = 1.0;
+  }
+
+  update() {
+    this.x += this.vx * state.slowMoFactor;
+    this.y += Math.sin(this.x / 120) * 2.5 * state.slowMoFactor;
+    
+    // High-density sparkling bubble & confetti trails
+    if (Math.random() < 0.6) {
+      addParticle(new Confetti(this.x, this.y + (Math.random() - 0.5) * 150));
+      addParticle(new Particle(this.x, this.y + (Math.random() - 0.5) * 80, getRandomColor()));
+    }
+  }
+
+  draw() {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.scale(this.scale, this.scale);
+    ctx.globalAlpha = this.opacity;
+    ctx.font = `80px ${EMOJI_FONT}`; // Scaled up!
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(this.emoji, 0, 0);
+    ctx.restore();
+  }
+}
+
+// Cinematic controllers
+function triggerSlowMo(duration, factor) {
+  state.slowMoFactor = factor;
+  setTimeout(() => {
+    state.slowMoFactor = 1.0;
+  }, duration);
+}
+
+function triggerCameraZoom(zoom, duration) {
+  state.cameraZoom = zoom;
+}
+
+function triggerCameraShake(intensity, duration) {
+  state.cameraShakeIntensity = intensity;
+}
+
+function triggerWhaleFlight() {
+  state.giantEventActive = true;
+  giantEvent = new GiantRainbowWhale();
+  
+  // Radically dramatic overlay actions (over in 2 seconds!)
+  window.Sound.playFireworksBoom();
+  window.Sound.playLaserSweep();
+  triggerCameraShake(18, 2000); // Cinematic 2s shake!
+  triggerSlowMo(2000, 0.4); // Bullet-time arpeggio crawl!
+  ripples.push(new Shockwave(window.innerWidth / 2, window.innerHeight / 2));
+  
+  // Spawn 20 giant bouncy star emojis falling all over the sky
+  for (let i = 0; i < 20; i++) {
+    const x = Math.random() * window.innerWidth;
+    const y = Math.random() * -300 - 50;
+    addBall(new BouncingBall(x, y, "⭐", true));
+  }
+
+  setTimeout(() => {
+    giantEvent = null;
+    state.giantEventActive = false;
+  }, 2000);
+}
+
+function triggerChaosOrchestra() {
+  triggerCameraShake(12, 1000);
+  triggerSlowMo(1500, 0.45);
+  cycleTheme();
+  for (let i = 0; i < 15; i++) {
+    addParticle(new Particle(Math.random() * window.innerWidth, window.innerHeight * 0.4, getRandomColor()));
+  }
+}
+
+// Milestones
+function checkMilestones() {
+  const count = state.totalPresses;
+  
+  // Exact deterministic milestones must ALWAYS trigger, bypassing giant event block!
+  if (count === 50) {
+    state.giantEventActive = true;
+    spawnGiantPop("🌟", "🌟 50 PRESSES!!! 🌟");
+    window.Sound.playFireworksBoom();
+    window.Sound.playLaserSweep();
+    for (let i = 0; i < 40; i++) {
+      addParticle(new Particle(window.innerWidth / 2, window.innerHeight / 2, getRandomColor()));
+    }
+    triggerSlowMo(2500, 0.2); // Slower, longer slow-motion arpeggio (highly observable!)
+    triggerCameraZoom(1.45, 1200); // Giant 1.45x zoom (highly observable!)
+    setTimeout(() => {
+      state.giantEventActive = false;
+    }, 1800);
+    return true;
+  } else if (count === 100) {
+    state.giantEventActive = true;
+    spawnGiantPop("🎈", "🎈 100 PRESSES!!! 🎈");
+    window.Sound.playFireworksBoom();
+    for (let i = 0; i < 80; i++) {
+      addParticle(new Confetti(Math.random() * window.innerWidth, window.innerHeight * 0.3));
+    }
+    triggerCameraShake(15, 1500); // Highly visible camera shake!
+    triggerCameraZoom(1.35, 1000);
+    setTimeout(() => {
+      state.giantEventActive = false;
+    }, 1800);
+    return true;
+  } else if (count === 250) {
+    state.giantEventActive = true;
+    spawnGiantPop("🌈", "🌈 250 PRESSES!!! 🌈");
+    window.Sound.playLaserSweep();
+    window.Sound.playFireworksBoom();
+    ripples.push(new Shockwave(window.innerWidth / 2, window.innerHeight / 2));
+    triggerCameraZoom(1.5, 2000); // Massive 1.5x zoom!
+    triggerSlowMo(3500, 0.1); // Ultra-slow-mo crawl!
+    triggerCameraShake(18, 2000);
+    setTimeout(() => {
+      state.giantEventActive = false;
+    }, 2000);
+    return true;
+  }
+
+  // If a giant event is already active, we don't trigger new random ones
+  if (state.giantEventActive) return false;
+
+  // Trigger Whale Flight every 150 presses (Highly observable!)
+  if (count > 0 && count % 150 === 0) {
+    spawnGiantPop("🐋", `🌟 ${count} PRESSES!!! 🌟`);
+    triggerWhaleFlight();
+    return true;
+  }
+
+  // Also random 1-in-80 chance to trigger the massive Whale Flight for high observability!
+  if (count > 0 && Math.random() < 0.012) {
+    spawnGiantPop("🐋", ""); // Removed "SURPRISE CELEBRATION" - whale is surprise enough!
+    triggerWhaleFlight();
+    return true;
+  }
+
+  return false;
+}
+
+// Combos
+function detectCombos(key, e) {
+  const now = Date.now();
+  const timeSinceLast = state.lastTapTime ? now - state.lastTapTime : 300;
+  
+  if (state.lastKeyTapped === key) {
+    if (timeSinceLast < 350) {
+      state.keyRepeatCount++;
+      if (state.keyRepeatCount === 5) {
+        spawnGiantPop("🦖", "DINO INVASION!");
+        window.Sound.playLaserSweep();
+        for (let i = 0; i < 6; i++) {
+          const x = (i + 1) * (window.innerWidth / 7);
+          addBall(new BouncingBall(x, window.innerHeight * 0.4, "🦖", true));
+        }
+        state.keyRepeatCount = 0;
+      }
+    } else {
+      state.keyRepeatCount = 1;
+    }
+  } else {
+    state.lastKeyTapped = key;
+    state.keyRepeatCount = 1;
+  }
+
+  if (["ARROWLEFT", "ARROWRIGHT", "ARROWUP", "ARROWDOWN"].includes(key)) {
+    state.alternatingArrowState++;
+    if (state.alternatingArrowState >= 6) {
+      spawnGiantPop("🚀", "JET STREAM!");
+      window.Sound.playLaserSweep();
+      for (let i = 0; i < 5; i++) {
+        const b = new BouncingBall(0, window.innerHeight * (0.2 + i * 0.15), "⭐", true);
+        b.vx = 22;
+        b.vy = -3;
+        addBall(b);
+      }
+      state.alternatingArrowState = 0;
+    }
+  } else {
+    state.alternatingArrowState = 0;
+  }
+
+  state.tapIntervals.push(timeSinceLast);
+  if (state.tapIntervals.length > 8) state.tapIntervals.shift();
+  if (state.tapIntervals.length === 8) {
+    const avgInterval = state.tapIntervals.reduce((a, b) => a + b, 0) / 8;
+    if (avgInterval < 180) {
+      triggerChaosOrchestra();
+      state.tapIntervals = [];
+    }
+  }
 }
 
 // ==========================================
@@ -163,14 +498,14 @@ class BouncingBall {
       }
     } else {
       const g = (state.capsLockChaos ? 0.95 : 0.42);
-      this.vy += g;
+      this.vy += g * state.slowMoFactor;
       this.vx *= this.friction;
       this.vy *= this.friction;
     }
 
-    this.x += this.vx;
-    this.y += this.vy;
-    this.rotation += this.rotationSpeed;
+    this.x += this.vx * state.slowMoFactor;
+    this.y += this.vy * state.slowMoFactor;
+    this.rotation += this.rotationSpeed * state.slowMoFactor;
 
     // Boundary Collisions with dampening rest thresholds to prevent micro-bounce jitter
     const rEff = this.radius * this.scale;
@@ -206,7 +541,7 @@ class BouncingBall {
     }
 
     if (!state.vacuuming) {
-      this.life -= this.decay;
+      this.life -= this.decay * state.slowMoFactor;
       if (this.life < 0.25) {
         this.opacity = this.life / 0.25;
       }
@@ -308,10 +643,10 @@ class Particle {
   }
 
   update() {
-    this.vy += this.gravity;
-    this.x += this.vx;
-    this.y += this.vy;
-    this.opacity -= this.decay;
+    this.vy += this.gravity * state.slowMoFactor;
+    this.x += this.vx * state.slowMoFactor;
+    this.y += this.vy * state.slowMoFactor;
+    this.opacity -= this.decay * state.slowMoFactor;
   }
 
   draw() {
@@ -341,11 +676,11 @@ class Confetti {
   }
 
   update() {
-    this.vy += 0.22;
-    this.x += this.vx;
-    this.y += this.vy;
-    this.rot += this.rotSpeed;
-    this.opacity -= this.decay;
+    this.vy += 0.22 * state.slowMoFactor;
+    this.x += this.vx * state.slowMoFactor;
+    this.y += this.vy * state.slowMoFactor;
+    this.rot += this.rotSpeed * state.slowMoFactor;
+    this.opacity -= this.decay * state.slowMoFactor;
   }
 
   draw() {
@@ -566,6 +901,22 @@ function enterIdleMode() {
   state.continuousSpacebar = false;
   state.vacuuming = false;
   state.activeKeys.clear();
+  
+  // Reset delight features state
+  state.totalPresses = 0;
+  state.slowMoFactor = 1.0;
+  state.cameraZoom = 1.0;
+  state.cameraShakeIntensity = 0;
+  state.lastKeyTapped = null;
+  state.keyRepeatCount = 0;
+  state.alternatingArrowState = 0;
+  state.tapIntervals = [];
+  giantEvent = null;
+  
+  if (companion) {
+    companion.mood = 'sleep';
+  }
+
   window.Sound.stopVacuumHum();
   document.body.classList.remove("chaos-screen-shake");
   
@@ -581,6 +932,10 @@ function exitIdleMode() {
   window.Sound.init(); // Bypasses browser audio lock
   window.Sound.playLaserSweep();
   
+  if (companion) {
+    companion.triggerTapReaction();
+  }
+
   // Spawn friendly balloon
   addBall(new BouncingBall(window.innerWidth / 2, window.innerHeight * 0.4, "🎈", true));
 }
@@ -627,9 +982,23 @@ window.addEventListener("keydown", (e) => {
 
   state.activeKeys.add(e.key);
 
+  // Delight triggers
+  state.totalPresses++;
+  if (companion) {
+    companion.triggerTapReaction();
+  }
+  detectCombos(key, e);
+  const isMilestone = checkMilestones();
+  state.lastTapTime = Date.now();
+
   // Safe navigation/scrolling blocks
   if (["BACKSPACE", " ", "ARROWUP", "ARROWDOWN", "ARROWLEFT", "ARROWRIGHT", "TAB"].includes(key)) {
     e.preventDefault();
+  }
+
+  // Freeze typing temporarily during active Giant Events or Milestones to let the toddler enjoy the cinema!
+  if (state.giantEventActive || isMilestone) {
+    return;
   }
 
   // Escape - Force Exit to Idle immediately
@@ -808,11 +1177,17 @@ window.addEventListener("keyup", (e) => {
 });
 
 // Spacebar confetti particle logic
+let lastShockwaveTime = 0;
 function triggerSpacebarConfetti() {
   if (!state.continuousSpacebar) return;
   
   window.Sound.playBubblePop();
-  ripples.push(new Shockwave(window.innerWidth / 2, window.innerHeight / 2));
+  
+  const now = Date.now();
+  if (now - lastShockwaveTime > 300) {
+    ripples.push(new Shockwave(window.innerWidth / 2, window.innerHeight / 2));
+    lastShockwaveTime = now;
+  }
   
   const intensity = state.activeKeys.has(" ") ? 12 : 5;
   for (let i = 0; i < intensity; i++) {
@@ -864,6 +1239,26 @@ setInterval(() => {
 function gameLoop() {
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
+  // Apply Camera Shake & Camera Zoom
+  ctx.save();
+  if (state.cameraZoom !== 1.0) {
+    ctx.translate(window.innerWidth / 2, window.innerHeight / 2);
+    ctx.scale(state.cameraZoom, state.cameraZoom);
+    ctx.translate(-window.innerWidth / 2, -window.innerHeight / 2);
+    
+    // Smoothly zoom back to 1.0
+    state.cameraZoom += (1.0 - state.cameraZoom) * 0.08;
+  }
+  if (state.cameraShakeIntensity > 0) {
+    const dx = (Math.random() - 0.5) * state.cameraShakeIntensity;
+    const dy = (Math.random() - 0.5) * state.cameraShakeIntensity;
+    ctx.translate(dx, dy);
+    
+    // Decay shake
+    state.cameraShakeIntensity *= 0.92;
+    if (state.cameraShakeIntensity < 0.1) state.cameraShakeIntensity = 0;
+  }
+
   if (state.isIdle) {
     // Render slow attractor drifting creatures
     idleCreatures.forEach(c => c.update());
@@ -897,7 +1292,21 @@ function gameLoop() {
       avatar.update();
       avatar.draw();
     }
+
+    // Rare Giant Event (Whale Flight)
+    if (giantEvent) {
+      giantEvent.update();
+      giantEvent.draw();
+    }
   }
+
+  // Draw Companion always (so it can float/sleep/react smoothly)
+  if (companion) {
+    companion.update();
+    companion.draw();
+  }
+
+  ctx.restore();
 
   requestAnimationFrame(gameLoop);
 }

@@ -381,6 +381,71 @@ class ToddlerSynthEngine {
     }
   }
 
+  playCompanionHappy() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(600, now);
+    osc.frequency.exponentialRampToValueAtTime(1200, now + 0.15);
+    
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    
+    osc.connect(gain);
+    gain.connect(this.warmFilter);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  }
+
+  playCompanionSleep() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.08, now + 0.4);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+    
+    osc.connect(gain);
+    gain.connect(this.warmFilter);
+    osc.start(now);
+    osc.stop(now + 1.3);
+  }
+
+  playRiserEffect() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(100, now);
+    osc.frequency.linearRampToValueAtTime(800, now + 0.8);
+    
+    const riserFilter = this.ctx.createBiquadFilter();
+    riserFilter.type = 'lowpass';
+    riserFilter.frequency.setValueAtTime(800, now);
+    
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.2, now + 0.2);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
+    
+    osc.connect(riserFilter);
+    riserFilter.connect(gain);
+    gain.connect(this.masterGain);
+    
+    osc.start(now);
+    osc.stop(now + 0.85);
+  }
+
   setVolume(volume) {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.05);
